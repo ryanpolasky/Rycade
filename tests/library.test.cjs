@@ -3,11 +3,57 @@ const { existsSync, readdirSync, readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
+const { inflateSync } = require('node:zlib');
 
 const root = resolve(__dirname, '..');
 const gamesCtx = {};
 runInNewContext(`${readFileSync(`${root}/public/games.js`, 'utf8')}; this.GAMES = GAMES;`, gamesCtx);
 const GAMES = gamesCtx.GAMES;
+
+function decodeRgbaPng(path) {
+  const png = readFileSync(path);
+  assert.equal(png.toString('ascii', 1, 4), 'PNG');
+  assert.equal(png.toString('ascii', 12, 16), 'IHDR');
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  assert.equal(png[24], 8);
+  assert.equal(png[25], 6);
+  assert.equal(png[28], 0);
+  const data = [];
+  for (let at = 8; at + 12 <= png.length;) {
+    const length = png.readUInt32BE(at);
+    if (png.toString('ascii', at + 4, at + 8) === 'IDAT') data.push(png.subarray(at + 8, at + 8 + length));
+    at += length + 12;
+  }
+  const packed = inflateSync(Buffer.concat(data));
+  const stride = width * 4;
+  const pixels = Buffer.alloc(stride * height);
+  const paeth = (a, b, c) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+  let at = 0;
+  for (let y = 0; y < height; y++) {
+    const filter = packed[at++];
+    assert.equal(filter <= 4, true);
+    const row = packed.subarray(at, at + stride);
+    at += stride;
+    const out = pixels.subarray(y * stride, (y + 1) * stride);
+    const prior = y ? pixels.subarray((y - 1) * stride, y * stride) : null;
+    for (let x = 0; x < stride; x++) {
+      const left = x >= 4 ? out[x - 4] : 0;
+      const up = prior ? prior[x] : 0;
+      const upperLeft = prior && x >= 4 ? prior[x - 4] : 0;
+      const delta = filter === 0 ? 0 : filter === 1 ? left : filter === 2 ? up : filter === 3 ? Math.floor((left + up) / 2) : paeth(left, up, upperLeft);
+      out[x] = (row[x] + delta) & 255;
+    }
+  }
+  assert.equal(at, packed.length);
+  return pixels;
+}
 
 function makeElement() {
   const listeners = {};
@@ -198,6 +244,19 @@ test('catalog, worker IDs, media files, and non-firmware docs have no orphans or
     const content = readFileSync(`${root}/${rel}`, 'utf8');
     assert.equal(/[\u2014\u2013]/.test(content), false, `em/en dash found in ${rel}`);
   }
+});
+
+test('wellspring marquee logo has real transparency', () => {
+  const pixels = decodeRgbaPng(`${root}/public/art/arc_wellspring_Logos.png`);
+  let clear = 0;
+  let opaque = 0;
+  for (let i = 3; i < pixels.length; i += 4) {
+    if (pixels[i] === 0) clear++;
+    if (pixels[i] === 255) opaque++;
+  }
+  assert.equal(clear > 0, true, 'wellspring logo has no transparent pixels');
+  assert.equal(opaque > 0, true, 'wellspring logo has no opaque pixels');
+  assert.equal(pixels[3], 0, 'wellspring logo corner is not transparent');
 });
 
 test('search matches punctuated titles and leading "The" queries', () => {
