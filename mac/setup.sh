@@ -281,17 +281,51 @@ quiet_notifications() {
   f=$(mktemp)
   defaults export com.apple.ncprefs "$f" 2>/dev/null || { rm -f "$f"; return; }
   while id=$(plutil -extract "apps.$i.bundle-id" raw "$f" 2>/dev/null); do
-    if [[ $id == com.apple.BTMNotificationAgent || $id == _SYSTEM_CENTER_:com.apple.SoftwareUpdateNotification || $id == com.google.Chrome || $id == com.google.Chrome.framework.AlertNotificationService ]]; then
-      flags=$(plutil -extract "apps.$i.flags" raw "$f")
-      if (( flags & 1 << 25 )); then
-        run plutil -replace "apps.$i.flags" -integer $(( flags & ~(1 << 25) )) "$f"
-        run defaults import com.apple.ncprefs "$f"
-      fi
-    fi
+    case $id in
+      com.apple.BTMNotificationAgent|_SYSTEM_CENTER_:com.apple.BTMNotificationAgent|_SYSTEM_CENTER_:com.apple.SoftwareUpdateNotification|com.google.Chrome|_SYSTEM_CENTER_:com.google.Chrome|com.google.Chrome.framework.AlertNotificationService|_SYSTEM_CENTER_:com.google.Chrome.framework.AlertNotificationService|com.google.GoogleUpdater|_SYSTEM_CENTER_:com.google.GoogleUpdater)
+        flags=$(plutil -extract "apps.$i.flags" raw "$f")
+        if (( flags & 1 << 25 )); then
+          run plutil -replace "apps.$i.flags" -integer $(( flags & ~(1 << 25) )) "$f"
+          run defaults import com.apple.ncprefs "$f"
+        fi
+        ;;
+    esac
     i=$((i + 1))
   done
   rm -f "$f"
   run killall usernoted NotificationCenter 2>/dev/null || true
+}
+
+disable_google_updater() {
+  local uid file label
+  local -a user_labels=(com.google.GoogleUpdater.wake com.google.keystone.agent com.google.keystone.xpcservice)
+  local -a system_labels=(com.google.GoogleUpdater.wake.system com.google.Chrome.UpdaterPrivilegedHelper com.google.keystone.daemon com.google.keystone.system.agent com.google.keystone.system.xpcservice)
+  uid=$(id -u)
+  shopt -s nullglob
+  for file in \
+    "$HOME"/Library/LaunchAgents/com.google.GoogleUpdater*.plist \
+    "$HOME"/Library/LaunchAgents/com.google.keystone*.plist \
+    "$HOME"/Library/LaunchAgents/com.google.Keystone*.plist \
+    /Library/LaunchAgents/com.google.GoogleUpdater*.plist \
+    /Library/LaunchAgents/com.google.keystone*.plist \
+    /Library/LaunchAgents/com.google.Keystone*.plist \
+    /Library/LaunchDaemons/com.google.GoogleUpdater*.plist \
+    /Library/LaunchDaemons/com.google.Chrome.UpdaterPrivilegedHelper*.plist \
+    /Library/LaunchDaemons/com.google.keystone*.plist \
+    /Library/LaunchDaemons/com.google.Keystone*.plist; do
+    label=$(plutil -extract Label raw "$file" 2>/dev/null || true)
+    [[ -n $label ]] || label=$(basename "$file" .plist)
+    if [[ $file == /Library/LaunchDaemons/* ]]; then system_labels+=("$label"); else user_labels+=("$label"); fi
+  done
+  shopt -u nullglob
+  for label in "${user_labels[@]}"; do
+    run launchctl disable "gui/$uid/$label" 2>/dev/null || true
+    run launchctl bootout "gui/$uid/$label" 2>/dev/null || true
+  done
+  for label in "${system_labels[@]}"; do
+    srun launchctl disable "system/$label" 2>/dev/null || true
+    srun launchctl bootout "system/$label" 2>/dev/null || true
+  done
 }
 
 polish() {
@@ -312,6 +346,7 @@ polish() {
   run defaults -currentHost write com.apple.coreservices.useractivityd ActivityAdvertisingAllowed -bool false
   run defaults -currentHost write com.apple.coreservices.useractivityd ActivityReceivingAllowed -bool false
   uw com.google.Keystone.Agent checkInterval -int 0
+  disable_google_updater
   dw /Library/Preferences/com.apple.Bluetooth BluetoothAutoSeekKeyboard -bool false
   dw /Library/Preferences/com.apple.Bluetooth BluetoothAutoSeekPointingDevice -bool false
   srun mdutil -a -i off >/dev/null 2>&1 || true
@@ -485,7 +520,8 @@ exec "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \\
   --autoplay-policy=no-user-gesture-required --noerrdialogs --disable-session-crashed-bubble --hide-crash-restore-bubble \\
   --disable-background-networking --disable-component-update --disable-sync --disable-domain-reliability --disable-breakpad \\
   --no-pings --metrics-recording-only --disable-client-side-phishing-detection --password-store=basic --use-mock-keychain \\
-  --disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication \\
+  --disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication,OutdatedBuildDetector \\
+  --simulate-outdated-no-au='Tue, 31 Dec 2099 23:59:59 GMT' \\
   --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows \\
   --disable-pinch --overscroll-history-navigation=0 \\
   "http://127.0.0.1:$PORT/?cab=1"
@@ -601,6 +637,7 @@ refresh() {
   command -v caddy >/dev/null || for b in /usr/local/bin/brew /opt/homebrew/bin/brew; do [[ -x $b ]] && eval "$($b shellenv)"; done
   runtime
   no_auto_updates
+  disable_google_updater
   quiet_notifications
   run launchctl kickstart -k "gui/$(id -u)/com.rycade.kiosk"
   ok "updated and reloaded"
