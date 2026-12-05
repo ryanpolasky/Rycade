@@ -379,7 +379,7 @@ body[data-theme="cover-flow"] .cf-browse-meta {
   width: 1000px;
   transform: translateX(-50%);
   text-align: center;
-  transition: opacity 300ms ease, transform 360ms var(--ease);
+  transition: opacity 300ms ease, margin-top 360ms var(--ease);
 }
 
 body[data-theme="cover-flow"] #stage.is-empty .cf-browse-meta {
@@ -395,8 +395,8 @@ body[data-theme="cover-flow"] #stage.cf-collapsing .cf-browse-meta {
 }
 
 body[data-theme="cover-flow"] #stage.cf-settled .cf-browse-meta {
+  margin-top: 24px;
   opacity: 0;
-  transform: translate(-50%, 24px);
 }
 
 body[data-theme="cover-flow"] .cf-stage-title,

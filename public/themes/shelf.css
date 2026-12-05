@@ -184,7 +184,7 @@ body[data-theme="shelf"] .sh-browse {
   width: 1100px;
   transform: translateX(-50%);
   text-align: center;
-  transition: opacity 300ms ease, transform 360ms var(--ease);
+  transition: opacity 300ms ease, margin-top 360ms var(--ease);
 }
 
 body[data-theme="shelf"] #stage.is-empty .sh-browse {
@@ -204,8 +204,8 @@ body[data-theme="shelf"] #stage.cf-collapsing .sh-browse {
 }
 
 body[data-theme="shelf"] #stage.cf-settled .sh-browse {
+  margin-top: -20px;
   opacity: 0;
-  transform: translate(-50%, -20px);
 }
 
 body[data-theme="shelf"] .sh-title,
