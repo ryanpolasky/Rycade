@@ -223,6 +223,7 @@ function place(instant = false) {
     return;
   }
   stage.classList.remove('is-empty');
+  scheduleSettle();
   layout(index, game, view);
   const rows = [...list.children];
   rows.forEach((row, rowIndex) => {
@@ -239,7 +240,6 @@ function place(instant = false) {
 
   stage.dataset.gameId = game.id;
   if (!THEME_DEFERS_DETAIL.has(document.body.dataset.theme)) renderDetail(game);
-  scheduleSettle();
   requestAnimationFrame(syncMarquees);
 }
 
