@@ -254,11 +254,11 @@ body[data-theme="cover-flow"] #stage.cf-settled .cf-card[data-side="right"] {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  body[data-theme="cover-flow"] #stage.cf-settled .cf-card[data-side="left"] {
+  body[data-theme="cover-flow"] #stage.cf-settled .cf-card[data-side="left"]:not(.far) {
     animation: cf-side-out-left 480ms var(--ease);
   }
 
-  body[data-theme="cover-flow"] #stage.cf-settled .cf-card[data-side="right"] {
+  body[data-theme="cover-flow"] #stage.cf-settled .cf-card[data-side="right"]:not(.far) {
     animation: cf-side-out-right 480ms var(--ease);
   }
 }
