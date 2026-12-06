@@ -288,17 +288,37 @@ function renderDetail(game) {
 
 function scheduleSettle() {
   clearTimeout(settleTimer);
+  let flying = [];
   if (stage.classList.contains('cf-settled')) {
+    flying = holdSideFlyouts();
     stage.classList.add('cf-collapsing');
     clearTimeout(collapseTimer);
     collapseTimer = setTimeout(() => stage.classList.remove('cf-collapsing'), 420);
   }
   stage.classList.remove('cf-settled');
+  releaseSideFlyouts(flying);
   settleTimer = setTimeout(() => {
     if (holding) return;
     renderDetail(view[index]);
     stage.classList.add('cf-settled');
   }, 650);
+}
+
+function holdSideFlyouts() {
+  return stage.getAnimations({ subtree: true })
+    .filter(animation => animation.animationName?.startsWith('cf-side-out') && animation.playState !== 'finished')
+    .map(animation => {
+      const card = animation.effect.target;
+      const { transform, opacity } = getComputedStyle(card);
+      Object.assign(card.style, { transition: 'none', transform, opacity });
+      return card;
+    });
+}
+
+function releaseSideFlyouts(cards) {
+  if (!cards.length) return;
+  void stage.offsetWidth;
+  cards.forEach(card => Object.assign(card.style, { transition: '', transform: '', opacity: '' }));
 }
 
 function syncMarquees() {
